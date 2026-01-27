@@ -10,13 +10,14 @@
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Kriptogrāfijas bibliotēka -->
+    <!-- Kriptogrāfija -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <!-- Google Identity Services -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+        
         :root {
             --jungle-teal: #6B9080;
             --muted-teal: #A4C3B2;
@@ -25,27 +26,72 @@
             --mint-cream: #F6FFF8;
             --save-yellow: #FFD21F;
         }
+
         body { 
-            font-family: 'Inter', sans-serif; 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
             background-color: var(--mint-cream); 
-            color: #2D3748; 
+            color: #1A202C; 
             margin: 0; 
             overflow: hidden;
             user-select: none;
         }
-        .sidebar-bg { background-color: var(--jungle-teal); }
-        .active-item { background-color: var(--frozen-water); color: var(--jungle-teal) !important; }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+
+        .sidebar-gradient {
+            background: linear-gradient(180deg, #6B9080 0%, #4E6B5F 100%);
+        }
+
+        .active-item {
+            background: white;
+            color: var(--jungle-teal) !important;
+            box-shadow: 0 10px 25px -5px rgba(107, 144, 128, 0.2);
+            transform: translateX(4px);
+        }
+
         .vault-list::-webkit-scrollbar { width: 4px; }
         .vault-list::-webkit-scrollbar-thumb { background: var(--muted-teal); border-radius: 10px; }
-        .modal-overlay { background-color: rgba(0, 0, 0, 0.4); backdrop-filter: blur(10px); z-index: 100; }
         
+        .modal-overlay {
+            background: rgba(10, 20, 18, 0.6);
+            backdrop-filter: blur(8px);
+        }
+        
+        .animate-pop { animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes pop { from { opacity: 0; transform: scale(0.9) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+
+        .shimmer {
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            background-size: 200% 100%;
+            animation: shimmer 2s infinite;
+        }
+        @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+
         input[type=range] { appearance: none; width: 100%; background: transparent; }
-        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; background: #E2E8F0; border-radius: 3px; }
-        input[type=range]::-webkit-slider-thumb { height: 20px; width: 20px; border-radius: 50%; background: var(--jungle-teal); cursor: pointer; appearance: none; margin-top: -7px; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        
-        .animate-in { animation: fadeIn 0.3s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: scale(0.98) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
-        .password-font { font-family: 'Courier New', Courier, monospace; letter-spacing: 0.3em; }
+        input[type=range]::-webkit-slider-runnable-track { height: 8px; background: #E2E8F0; border-radius: 4px; }
+        input[type=range]::-webkit-slider-thumb { 
+            height: 24px; width: 24px; border-radius: 50%; 
+            background: var(--jungle-teal); cursor: pointer; 
+            appearance: none; margin-top: -8px; 
+            border: 3px solid white; box-shadow: 0 4px 6px rgba(0,0,0,0.1); 
+        }
+
+        .toast-enter { animation: slideUp 0.3s ease-out; }
+        @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* Stilīgs ritjoslas risinājums ģenerētajai parolei */
+        .password-scroll::-webkit-scrollbar {
+            height: 4px;
+        }
+        .password-scroll::-webkit-scrollbar-thumb {
+            background: var(--frozen-water);
+            border-radius: 10px;
+        }
     </style>
 </head>
 <body>
@@ -54,7 +100,6 @@
     <script type="text/babel">
         const { useState, useEffect, useMemo, useCallback, useRef } = React;
 
-        // --- KONFIGURĀCIJA ---
         const CLIENT_ID = "788479446319-he953gbgi0nlpe9k4adidttg35tlq5dk.apps.googleusercontent.com";
         const SCOPES = "https://www.googleapis.com/auth/drive.file";
 
@@ -74,11 +119,11 @@
             const [tokenClient, setTokenClient] = useState(null);
             const [masterPassword, setMasterPassword] = useState("");
             const [isUnlocked, setIsUnlocked] = useState(false);
-            
             const [items, setItems] = useState([]);
             const [loading, setLoading] = useState(false);
             const [fileId, setFileId] = useState(null);
             const [errorMsg, setErrorMsg] = useState("");
+            const [toast, setToast] = useState(null);
             
             const [selectedId, setSelectedId] = useState(null);
             const [searchQuery, setSearchQuery] = useState("");
@@ -87,377 +132,326 @@
             const [isGenOpen, setIsGenOpen] = useState(false);
             const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-            const [form, setForm] = useState({ name: '', login: '', password: '', url: '', type: 'Login' });
-            const [genSettings, setGenSettings] = useState({ length: 20, lowercase: true, uppercase: true, numbers: true, symbols: true });
+            const initialFormState = { name: '', login: '', password: '', url: '', type: 'Pieteikšanās' };
+            const [form, setForm] = useState(initialFormState);
+            const [genSettings, setGenSettings] = useState({ length: 12, lowercase: true, uppercase: true, numbers: true, symbols: true });
             const [tempPass, setTempPass] = useState("");
-
-            // Paroles maiņas lauki
             const [passChange, setPassChange] = useState({ old: '', new: '', confirm: '' });
 
-            // Bloķēt Inspect un izstrādātāja rīkus
+            const showToast = (msg, type = "info") => {
+                setToast({ msg, type });
+                setTimeout(() => setToast(null), 3000);
+            };
+
+            const getStrength = (pwd) => {
+                if (!pwd) return 0;
+                let score = 0;
+                if (pwd.length > 8) score++;
+                if (pwd.length > 12) score++;
+                if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score++;
+                if (/[0-9]/.test(pwd)) score++;
+                if (/[^A-Za-z0-9]/.test(pwd)) score++;
+                return Math.min(score, 5);
+            };
+
+            const strengthColor = (score) => {
+                const colors = ["bg-gray-200", "bg-red-500", "bg-orange-500", "bg-yellow-500", "bg-blue-500", "bg-green-500"];
+                return colors[score] || "bg-gray-200";
+            };
+
+            const strengthText = (score) => {
+                const texts = ["Nav paroles", "Ļoti vāja", "Vāja", "Vidēja", "Stipra", "Izcila"];
+                return texts[score] || "";
+            };
+
             useEffect(() => {
-                const disableInspect = (e) => {
-                    // Bloķēt labo klikšķi
+                const block = (e) => {
                     if (e.type === 'contextmenu') e.preventDefault();
-                    
                     if (e.type === 'keydown') {
-                        // F12
-                        if (e.keyCode === 123) e.preventDefault();
-                        
-                        // Ctrl+Shift+I (Inspect), Ctrl+Shift+J (Console), Ctrl+Shift+C (Selector)
-                        if (e.ctrlKey && e.shiftKey && (e.keyCode === 73 || e.keyCode === 74 || e.keyCode === 67)) {
+                        if (e.keyCode === 123 || (e.ctrlKey && e.shiftKey && [73, 74, 67].includes(e.keyCode)) || (e.ctrlKey && e.keyCode === 85)) {
                             e.preventDefault();
-                            return false;
-                        }
-                        
-                        // Ctrl+U (View Source)
-                        if (e.ctrlKey && e.keyCode === 85) {
-                            e.preventDefault();
-                            return false;
                         }
                     }
                 };
-
-                document.addEventListener('contextmenu', disableInspect);
-                document.addEventListener('keydown', disableInspect);
-                return () => {
-                    document.removeEventListener('contextmenu', disableInspect);
-                    document.removeEventListener('keydown', disableInspect);
-                };
+                document.addEventListener('contextmenu', block);
+                document.addEventListener('keydown', block);
+                return () => { document.removeEventListener('contextmenu', block); document.removeEventListener('keydown', block); };
             }, []);
 
             useEffect(() => {
-                const initGis = () => {
-                    try {
-                        const client = google.accounts.oauth2.initTokenClient({
-                            client_id: CLIENT_ID,
-                            scope: SCOPES,
-                            callback: (response) => {
-                                if (response.access_token) {
-                                    setAccessToken(response.access_token);
-                                }
-                            },
-                        });
-                        setTokenClient(client);
-                    } catch (e) { setErrorMsg("Kļūda inicializācijā."); }
+                const init = () => {
+                    if (!window.google) return;
+                    const client = google.accounts.oauth2.initTokenClient({
+                        client_id: CLIENT_ID, scope: SCOPES,
+                        callback: (resp) => { if (resp.access_token) setAccessToken(resp.access_token); },
+                    });
+                    setTokenClient(client);
                 };
-                const checkGoogle = setInterval(() => {
-                    if (window.google && window.google.accounts) {
-                        initGis();
-                        clearInterval(checkGoogle);
-                    }
-                }, 500);
-                return () => clearInterval(checkGoogle);
+                const check = setInterval(() => { if (window.google) { init(); clearInterval(check); } }, 500);
+                return () => clearInterval(check);
             }, []);
 
-            const encryptData = (dataObj, password) => CryptoJS.AES.encrypt(JSON.stringify(dataObj), password).toString();
-            const decryptData = (encryptedStr, password) => {
+            const encrypt = (data, pass) => CryptoJS.AES.encrypt(JSON.stringify(data), pass).toString();
+            const decrypt = (str, pass) => {
                 try {
-                    const bytes = CryptoJS.AES.decrypt(encryptedStr, password);
+                    const bytes = CryptoJS.AES.decrypt(str, pass);
                     return JSON.parse(bytes.toString(CryptoJS.enc.Utf8));
                 } catch (e) { return null; }
             };
 
-            const syncWithDrive = async () => {
+            const sync = async () => {
                 if (!accessToken || !masterPassword) return;
                 setLoading(true); setErrorMsg("");
                 try {
-                    const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='lock_secure_vault.enc'&fields=files(id,name)`, {
+                    const search = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='lock_premium_vault.enc'&fields=files(id)`, {
                         headers: { Authorization: `Bearer ${accessToken}` }
                     });
-                    const searchData = await searchRes.json();
-                    
-                    if (searchData.files && searchData.files.length > 0) {
-                        setFileId(searchData.files[0].id);
-                        const contentRes = await fetch(`https://www.googleapis.com/drive/v3/files/${searchData.files[0].id}?alt=media`, {
+                    const data = await search.json();
+                    if (data.files?.length > 0) {
+                        setFileId(data.files[0].id);
+                        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${data.files[0].id}?alt=media`, {
                             headers: { Authorization: `Bearer ${accessToken}` }
                         });
-                        const encryptedContent = await contentRes.text();
-                        const decrypted = decryptData(encryptedContent, masterPassword);
-                        if (decrypted) {
-                            setItems(decrypted);
-                            setIsUnlocked(true);
-                        } else {
-                            setErrorMsg("Nepareiza Meistaparole vai bojāti dati.");
-                        }
+                        const enc = await res.text();
+                        const dec = decrypt(enc, masterPassword);
+                        if (dec) { setItems(dec); setIsUnlocked(true); showToast("Seifs atbloķēts", "success"); } 
+                        else setErrorMsg("Wrong master-password!");
                     } else {
                         setIsUnlocked(true);
-                        await createNewFile(accessToken);
+                        await createFile(accessToken);
+                        showToast("Izveidota jauna krātuve", "success");
                     }
-                } catch (err) { setErrorMsg("Neizdevās sinhronizēt datus."); }
-                finally { setLoading(false); }
+                } catch (e) { setErrorMsg("Kļūda savienojumā."); } finally { setLoading(false); }
             };
 
-            const createNewFile = async (token) => {
-                const metadata = { name: 'lock_secure_vault.enc', mimeType: 'text/plain' };
-                const encryptedEmpty = encryptData([], masterPassword);
+            const createFile = async (token) => {
+                const metadata = { name: 'lock_premium_vault.enc', mimeType: 'text/plain' };
                 const body = new FormData();
                 body.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
-                body.append('file', new Blob([encryptedEmpty], { type: 'text/plain' }));
-
+                body.append('file', new Blob([encrypt([], masterPassword)], { type: 'text/plain' }));
                 const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
                     method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: body
                 });
-                const data = await res.json(); setFileId(data.id);
+                const d = await res.json(); setFileId(d.id);
             };
 
-            const saveToDrive = async (newItems, customPass = null) => {
-                if (!fileId || !accessToken) return;
-                const passToUse = customPass || masterPassword;
-                const encrypted = encryptData(newItems, passToUse);
+            const save = async (newItems, customPass = null) => {
+                if (!fileId) return;
                 await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
-                    method: 'PATCH',
-                    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'text/plain' },
-                    body: encrypted
+                    method: 'PATCH', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'text/plain' },
+                    body: encrypt(newItems, customPass || masterPassword)
                 });
             };
 
-            // Meistaparoles maiņas loģika
-            const handlePasswordChange = async (e) => {
-                e.preventDefault();
-                if (passChange.old !== masterPassword) { alert("Vecā parole nav pareiza!"); return; }
-                if (passChange.new !== passChange.confirm) { alert("Jaunās paroles nesakrīt!"); return; }
-                if (passChange.new.length < 8) { alert("Jaunajai parolei jābūt vismaz 8 simbolus garai!"); return; }
+            const handleSave = () => {
+                if (!form.name) return;
+                const updated = [{ ...form, id: Date.now().toString() }, ...items];
+                setItems(updated); save(updated); setIsCreateOpen(false);
+                setForm(initialFormState);
+                showToast("Saglabāts!");
+            };
 
-                setLoading(true);
-                try {
-                    // Pāršifrējam datus un saglabājam ar jauno paroli
-                    await saveToDrive(items, passChange.new);
-                    setMasterPassword(passChange.new);
-                    setIsSettingsOpen(false);
-                    setPassChange({ old: '', new: '', confirm: '' });
-                    alert("Meistaparole veiksmīgi nomainīta!");
-                } catch (err) { alert("Kļūda saglabājot jauno paroli."); }
-                finally { setLoading(false); }
+            const handleDelete = (id) => {
+                const updated = items.filter(i => i.id !== id);
+                setItems(updated); save(updated);
+                if (selectedId === id) setSelectedId(null);
+                showToast("Ieraksts izdzēsts", "warning");
             };
 
             const generateAction = useCallback(() => {
-                const sets = { low: "abcdefghjkmnpqrstuvwxyz", up: "ABCDEFGHJKMNPQRSTUVWXYZ", num: "23456789", sym: "!@#$%^&*()_+" };
+                const s = { l: "abcdefghjkmnpqrstuvwxyz", u: "ABCDEFGHJKMNPQRSTUVWXYZ", n: "23456789", s: "!@#$%^&*()_+" };
                 let pool = "";
-                if (genSettings.lowercase) pool += sets.low;
-                if (genSettings.uppercase) pool += sets.up;
-                if (genSettings.numbers) pool += sets.num;
-                if (genSettings.symbols) pool += sets.sym;
+                if (genSettings.lowercase) pool += s.l;
+                if (genSettings.uppercase) pool += s.u;
+                if (genSettings.numbers) pool += s.n;
+                if (genSettings.symbols) pool += s.s;
+                if (!pool) pool = s.l; 
                 let res = "";
                 for (let i = 0; i < genSettings.length; i++) res += pool.charAt(Math.floor(Math.random() * pool.length));
                 setTempPass(res);
             }, [genSettings]);
 
-            useEffect(() => { if (isGenOpen) generateAction(); }, [isGenOpen, genSettings, generateAction]);
+            useEffect(() => { if (isGenOpen) generateAction(); }, [isGenOpen, generateAction]);
 
-            const handleSaveRecord = () => {
-                const newItems = [{ ...form, id: Date.now().toString() }, ...items];
-                setItems(newItems); saveToDrive(newItems); setIsCreateOpen(false);
-                setForm({ name: '', login: '', password: '', url: '', type: 'Login' });
+            const handlePasswordChange = async (e) => {
+                e.preventDefault();
+                if (passChange.old !== masterPassword) { showToast("Vecā parole nepareiza", "error"); return; }
+                if (passChange.new !== passChange.confirm) { showToast("Paroles nesakrīt", "error"); return; }
+                setLoading(true);
+                try {
+                    await save(items, passChange.new);
+                    setMasterPassword(passChange.new);
+                    setIsSettingsOpen(false);
+                    setPassChange({ old: '', new: '', confirm: '' });
+                    showToast("Master-password succesfully changed!", "success");
+                } catch (err) { showToast("Kļūda saglabājot", "error"); }
+                finally { setLoading(false); }
             };
 
-            const handleDelete = (id) => {
-                const updated = items.filter(i => i.id !== id);
-                setItems(updated); saveToDrive(updated);
-                if (selectedId === id) setSelectedId(null);
-            };
-
-            const filtered = useMemo(() => 
-                (items || []).filter(i => i.name?.toLowerCase().includes(searchQuery.toLowerCase())), 
-            [items, searchQuery]);
-
+            const filtered = useMemo(() => (items || []).filter(i => i.name?.toLowerCase().includes(searchQuery.toLowerCase())), [items, searchQuery]);
             const selected = items.find(i => i.id === selectedId);
 
-            // --- UI: LOGIN ---
-            if (!accessToken) {
-                return (
-                    <div className="h-screen w-screen flex items-center justify-center bg-[#F6FFF8]">
-                        <div className="w-full max-w-sm p-12 bg-white rounded-[40px] shadow-2xl border border-[#CCE3DE] text-center animate-in">
-                            <div className="w-20 h-20 bg-[#6B9080] rounded-[28px] flex items-center justify-center text-white mx-auto mb-8 shadow-lg">
-                                <Icon name="lock" size={40} />
-                            </div>
-                            <h1 className="text-3xl font-black text-[#6B9080] uppercase tracking-tighter mb-4">Lock Cloud</h1>
-                            <p className="text-[#A4C3B2] text-sm mb-10 leading-relaxed font-medium">Autentificējies, lai piekļūtu savam šifrētajam seifam.</p>
-                            <button onClick={() => tokenClient.requestAccessToken()} className="w-full bg-white border border-gray-200 py-4 rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-gray-50 transition-all shadow-sm active:scale-95">
-                                <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" className="w-5" />
-                                Ielogoties ar Google
-                            </button>
+            if (!accessToken) return (
+                <div className="h-screen w-screen relative flex items-center justify-center overflow-hidden text-center">
+                    <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: 'url("https://images.unsplash.com/photo-1558002038-1055907df827?ixlib=rb-1.2.1&auto=format&fit=crop&w=1950&q=80")', filter: 'brightness(0.3)' }} />
+                    <div className="absolute inset-0 bg-gradient-to-br from-[#6B9080]/40 to-black/60" />
+                    <div className="w-full max-w-sm p-12 glass rounded-[48px] shadow-2xl animate-pop relative z-10">
+                        <div className="w-24 h-24 bg-gradient-to-tr from-[#6B9080] to-[#A4C3B2] rounded-[32px] flex items-center justify-center text-white mx-auto mb-10 shadow-xl border-4 border-white/30 rotate-3">
+                            <Icon name="lock" size={48} />
                         </div>
+                        <h1 className="text-4xl font-extrabold text-white uppercase tracking-tighter mb-4 drop-shadow-md">Lock Cloud</h1>
+                        <p className="text-white/70 text-xs mb-12 uppercase font-black tracking-[0.2em]">Password security</p>
+                        <button onClick={() => tokenClient.requestAccessToken()} className="w-full bg-white text-[#4E6B5F] py-5 rounded-3xl font-bold flex items-center justify-center gap-4 hover:scale-105 transition-all shadow-xl active:scale-95 group">
+                            <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" className="w-6 h-6 group-hover:rotate-12 transition-transform" />
+                            <span className="text-lg">Turpināt ar Google</span>
+                        </button>
                     </div>
-                );
-            }
+                </div>
+            );
 
-            // --- UI: MASTER PASSWORD UNLOCK ---
-            if (!isUnlocked) {
-                return (
-                    <div className="h-screen w-screen flex items-center justify-center bg-[#F6FFF8]">
-                        <div className="w-full max-w-sm p-12 bg-white rounded-[40px] shadow-2xl border border-[#CCE3DE] text-center animate-in">
-                            <div className="w-16 h-16 bg-[#FFD21F] rounded-2xl flex items-center justify-center text-white mx-auto mb-6 shadow-md">
-                                <Icon name="key" size={32} className="text-black" />
-                            </div>
-                            <h2 className="text-2xl font-black text-[#6B9080] uppercase tracking-tighter mb-2">Atslēgt seifu</h2>
-                            <p className="text-[#A4C3B2] text-xs mb-8 uppercase font-bold tracking-widest">Ievadi Meistaparole</p>
-                            
-                            <form onSubmit={(e) => { e.preventDefault(); syncWithDrive(); }} className="space-y-4">
-                                <input 
-                                    type="password" 
-                                    autoFocus
-                                    className="w-full bg-[#EAF4F4] border-none rounded-2xl py-4 px-6 text-center text-lg outline-none focus:ring-2 focus:ring-[#6B9080]"
-                                    placeholder="••••••••••••"
-                                    value={masterPassword}
-                                    onChange={(e) => setMasterPassword(e.target.value)}
-                                />
-                                {errorMsg && <p className="text-red-400 text-[10px] font-bold uppercase">{errorMsg}</p>}
-                                <button type="submit" className="w-full bg-[#6B9080] text-white font-black py-4 rounded-2xl shadow-lg hover:brightness-105 active:scale-95 transition-all">
-                                    {loading ? "Atšifrē..." : "Atbloķēt"}
-                                </button>
-                            </form>
-                        </div>
+            if (!isUnlocked) return (
+                <div className="h-screen w-screen flex items-center justify-center bg-[#F6FFF8] relative overflow-hidden text-[#2D3748] text-center">
+                    <div className="w-full max-w-sm p-12 glass rounded-[48px] shadow-2xl text-center animate-pop relative z-10">
+                        <div className="w-20 h-20 bg-gradient-to-br from-yellow-300 to-[#FFD21F] rounded-3xl flex items-center justify-center text-black mx-auto mb-8 shadow-lg"><Icon name="key" size={36} /></div>
+                        <h2 className="text-3xl font-extrabold mb-2">Atbloķēt</h2>
+                        <p className="text-gray-400 text-xs mb-10 uppercase font-black tracking-widest">Ievadiet master-password</p>
+                        <form onSubmit={(e) => { e.preventDefault(); sync(); }} className="space-y-6">
+                            <input type="password" autoFocus className="w-full bg-white/50 border-2 border-white rounded-3xl py-5 px-6 text-center text-xl outline-none focus:border-[#6B9080] transition-all shadow-inner" placeholder="••••••••••••" value={masterPassword} onChange={e => setMasterPassword(e.target.value)} />
+                            {errorMsg && <p className="text-red-500 text-xs font-bold animate-pulse">{errorMsg}</p>}
+                            <button type="submit" className="w-full sidebar-gradient text-white font-bold py-5 rounded-3xl shadow-xl hover:brightness-110 active:scale-95 transition-all uppercase tracking-widest text-sm">
+                                {loading ? "Savienojas..." : "Atbloķēt seifu"}
+                            </button>
+                        </form>
                     </div>
-                );
-            }
+                </div>
+            );
 
             return (
-                <div className="flex h-screen w-screen overflow-hidden animate-in">
-                    {/* SIDEBAR */}
-                    <aside className="w-64 sidebar-bg text-white flex flex-col shrink-0 p-6 shadow-xl relative z-20">
-                        <div className="flex items-center gap-2 mb-10"><Icon name="shield-check" /><span className="font-black text-xl uppercase tracking-tighter">Lock</span></div>
-                        <button onClick={() => setIsCreateOpen(true)} className="w-full bg-white text-[#6B9080] font-bold py-4 rounded-2xl flex items-center justify-center gap-2 mb-8 shadow-md hover:brightness-95 active:scale-95 transition-all">
-                            <Icon name="plus" size={18} /><span>Jauns ieraksts</span>
-                        </button>
-                        <nav className="flex-1 space-y-1">
-                            <div className="flex items-center gap-4 px-3 py-3 active-item rounded-xl cursor-pointer"><Icon name="layout-grid" size={18} /><span>Glabātuve</span></div>
-                            <div onClick={() => setIsSettingsOpen(true)} className="flex items-center gap-4 px-3 py-3 hover:bg-white/10 rounded-xl cursor-pointer text-white/70"><Icon name="settings" size={18} /><span>Iestatījumi</span></div>
-                        </nav>
-                        <div className="mt-auto flex flex-col gap-4">
-                            <div className="bg-white/10 p-3 rounded-xl flex items-center gap-3">
-                                <Icon name="shield" size={16} className="text-[#FFD21F]" />
-                                <span className="text-[10px] font-bold uppercase tracking-wider">AES-256 Active</span>
-                            </div>
-                            <button onClick={() => window.location.reload()} className="text-white/40 hover:text-white text-[10px] uppercase font-black tracking-widest text-center">Aizslēgt Seifu</button>
+                <div className="flex h-screen w-screen overflow-hidden bg-[#F6FFF8] text-[#1A202C]">
+                    {toast && (
+                        <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-[200] px-8 py-4 rounded-2xl shadow-2xl bg-gray-900 text-white font-bold text-sm flex items-center gap-3 toast-enter">
+                            <Icon name={toast.type === 'error' ? 'alert-circle' : 'check-circle'} size={18} className={toast.type === 'error' ? 'text-red-400' : 'text-green-400'} />
+                            {toast.msg}
                         </div>
+                    )}
+
+                    <aside className="w-72 sidebar-gradient text-white flex flex-col shrink-0 p-8 shadow-2xl relative z-20 border-r border-black/10">
+                        <div className="flex items-center gap-3 mb-12"><div className="p-2 bg-white/20 rounded-xl backdrop-blur-md"><Icon name="shield-check" size={24} /></div><span className="font-extrabold text-2xl tracking-tighter uppercase italic">Lock</span></div>
+                        <button onClick={() => setIsCreateOpen(true)} className="w-full bg-white text-[#6B9080] font-extrabold py-5 rounded-3xl flex items-center justify-center gap-3 mb-10 shadow-lg hover:scale-[1.03] active:scale-95 transition-all group"><Icon name="plus" size={20} className="group-hover:rotate-90 transition-transform" /><span>Pievienot</span></button>
+                        <nav className="flex-1 space-y-2">
+                            <div className="flex items-center gap-4 px-5 py-4 bg-white/15 rounded-2xl cursor-pointer border border-white/10 shadow-inner"><Icon name="layout-grid" size={20} /> <span className="font-bold text-sm">Glabātuve</span></div>
+                            <div onClick={() => setIsSettingsOpen(true)} className="flex items-center gap-4 px-5 py-4 hover:bg-white/5 rounded-2xl cursor-pointer text-white/60 transition-colors"><Icon name="settings" size={20} /> <span className="font-medium text-sm">Iestatījumi</span></div>
+                        </nav>
+                        <div className="mt-auto space-y-4 pt-6 border-t border-white/10 text-center"><button onClick={() => window.location.reload()} className="w-full py-4 text-xs font-black uppercase tracking-widest text-white/40 hover:text-white transition-colors border border-white/10 rounded-2xl">Aizslēgt</button></div>
                     </aside>
 
-                    {/* LIST */}
-                    <main className="w-[420px] border-r border-[#CCE3DE] flex flex-col bg-white z-10">
-                        <div className="p-6 space-y-4">
-                            <h1 className="text-2xl font-black text-[#6B9080]">Mana Glabātuve</h1>
-                            <div className="relative">
-                                <Icon name="search" size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-[#A4C3B2]" />
-                                <input type="text" placeholder="Meklēt..." className="w-full bg-[#EAF4F4] rounded-2xl py-3.5 pl-12 pr-4 text-sm outline-none focus:ring-2 focus:ring-[#CCE3DE]" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
-                            </div>
+                    <main className="w-[440px] border-r border-[#CCE3DE] flex flex-col bg-white/50 backdrop-blur-sm z-10 relative">
+                        <div className="p-8 space-y-6">
+                            <h1 className="text-3xl font-extrabold text-[#2D3748] tracking-tight">Mans seifs</h1>
+                            <div className="relative group"><Icon name="search" size={20} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#6B9080] transition-colors" /><input type="text" placeholder="Meklēt paroli..." className="w-full bg-[#EAF4F4]/50 rounded-3xl py-4 pl-14 pr-6 text-sm outline-none focus:ring-2 focus:ring-[#CCE3DE] transition-all" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} /></div>
                         </div>
-                        <div className="flex-1 overflow-y-auto vault-list px-4 space-y-2 pb-10">
+                        <div className="flex-1 overflow-y-auto vault-list px-6 space-y-3 pb-10">
                             {filtered.map(i => (
-                                <div key={i.id} onClick={() => setSelectedId(i.id)} className={`flex items-center justify-between p-4 rounded-[24px] cursor-pointer border transition-all ${selectedId === i.id ? 'active-item border-[#CCE3DE] shadow-md scale-[1.02]' : 'hover:bg-[#F6FFF8] border-transparent text-gray-500'}`}>
-                                    <div className="flex items-center gap-4 min-w-0">
-                                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center border shrink-0 ${selectedId === i.id ? 'bg-white/40 border-white/20' : 'bg-[#EAF4F4] border-[#CCE3DE] text-[#6B9080]'}`}><Icon name="key" size={18} /></div>
-                                        <div className="min-w-0 font-bold text-sm truncate">{i.name}</div>
-                                    </div>
-                                    <Icon name="chevron-right" size={14} className={selectedId === i.id ? "" : "opacity-20"} />
+                                <div key={i.id} onClick={() => setSelectedId(i.id)} className={`flex items-center justify-between p-5 rounded-[32px] cursor-pointer border transition-all duration-300 ${selectedId === i.id ? 'active-item' : 'hover:bg-white border-transparent text-gray-500'}`}>
+                                    <div className="flex items-center gap-5 min-w-0"><div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm ${selectedId === i.id ? 'sidebar-gradient text-white' : 'bg-[#EAF4F4] text-[#6B9080]'}`}><Icon name="key" size={20} /></div><div className="min-w-0 font-bold text-base truncate">{i.name}</div></div>
+                                    <Icon name="chevron-right" size={16} className={selectedId === i.id ? "text-[#6B9080]" : "opacity-20"} />
                                 </div>
                             ))}
                         </div>
                     </main>
 
-                    {/* DETAILS */}
-                    <section className="flex-1 bg-[#F6FFF8] p-12 flex justify-center items-start overflow-y-auto">
+                    <section className="flex-1 p-12 flex justify-center items-start overflow-y-auto relative">
                         {selected ? (
-                            <div className="w-full max-w-xl bg-white rounded-[40px] border border-[#CCE3DE] p-12 relative shadow-2xl animate-in">
-                                <div className="flex items-start gap-6 mb-12">
-                                    <div className="w-16 h-16 rounded-[24px] border border-[#CCE3DE] bg-[#EAF4F4] flex items-center justify-center text-[#6B9080] shrink-0 shadow-sm"><Icon name="lock" size={32} /></div>
-                                    <div className="flex-1 pt-1"><h2 className="text-3xl font-black text-[#6B9080] leading-none mb-2">{selected.name}</h2><p className="text-[#A4C3B2] text-xs font-bold uppercase tracking-widest">{selected.type}</p></div>
-                                    <button onClick={() => handleDelete(selected.id)} className="p-3.5 text-red-400 hover:bg-red-50 rounded-2xl transition-colors"><Icon name="trash-2" size={20} /></button>
+                            <div className="w-full max-w-2xl bg-white rounded-[56px] border border-white p-16 relative shadow-2xl animate-pop">
+                                <div className="flex items-start gap-8 mb-16">
+                                    <div className="w-20 h-20 rounded-[32px] bg-gradient-to-br from-[#EAF4F4] to-[#CCE3DE] flex items-center justify-center text-[#6B9080] shadow-md shrink-0 border-2 border-white"><Icon name="lock" size={36} /></div>
+                                    <div className="flex-1 pt-2"><h2 className="text-4xl font-extrabold text-[#2D3748] tracking-tighter mb-2">{selected.name}</h2><span className="bg-[#EAF4F4] text-[#6B9080] text-[10px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full">Droša pieteikšanās</span></div>
+                                    <button onClick={() => handleDelete(selected.id)} className="p-4 text-red-400 hover:bg-red-50 rounded-3xl transition-colors"><Icon name="trash-2" size={24} /></button>
                                 </div>
-                                <div className="space-y-10">
-                                    <div className="border-b border-[#EAF4F4] pb-5 group">
-                                        <label className="text-[10px] font-black text-[#A4C3B2] uppercase tracking-[0.2em] mb-2 block group-hover:text-[#6B9080]">Lietotājvārds</label>
-                                        <div className="flex justify-between items-center"><span className="text-xl font-semibold text-gray-800">{selected.login}</span><button onClick={() => navigator.clipboard.writeText(selected.login)} className="text-[#A4C3B2] hover:text-[#6B9080] p-2"><Icon name="copy" size={20} /></button></div>
-                                    </div>
-                                    <div className="border-b border-[#EAF4F4] pb-5 group">
-                                        <label className="text-[10px] font-black text-[#A4C3B2] uppercase mb-2 block group-hover:text-[#6B9080]">Parole</label>
-                                        <div className="flex justify-between items-center"><span className="font-mono text-xl tracking-[0.4em] text-gray-800">{showPassword ? selected.password : "••••••••••••"}</span><div className="flex gap-4"><button onClick={() => setShowPassword(!showPassword)} className="text-[#A4C3B2] hover:text-[#6B9080] p-2">{showPassword ? <Icon name="eye-off" size={22} /> : <Icon name="eye" size={22} />}</button><button onClick={() => navigator.clipboard.writeText(selected.password)} className="text-[#A4C3B2] hover:text-[#6B9080] p-2"><Icon name="copy" size={20} /></button></div></div>
-                                    </div>
-                                </div>
-                                <div className="mt-24 pt-12 border-t border-[#EAF4F4] flex flex-col items-center opacity-30 select-none pointer-events-none italic">
-                                    <span className="text-xs text-[#6B9080]">Dati šifrēti klienta pusē (Zero-Knowledge)</span>
+                                <div className="space-y-12">
+                                    <div><label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3 block">Lietotājvārds</label><div className="flex justify-between items-center bg-[#F6FFF8] p-5 rounded-3xl border-2 border-transparent hover:border-[#CCE3DE] transition-all"><span className="text-xl font-bold text-gray-800">{selected.login}</span><button onClick={() => {navigator.clipboard.writeText(selected.login); showToast("Lietotājvārds nokopēts!");}} className="text-[#A4C3B2] hover:text-[#6B9080]"><Icon name="copy" size={22} /></button></div></div>
+                                    <div><label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-3 block">Parole</label><div className="flex justify-between items-center bg-[#F6FFF8] p-5 rounded-3xl border-2 border-transparent hover:border-[#CCE3DE] transition-all"><span className="text-2xl font-mono tracking-[0.3em] text-gray-800">{showPassword ? selected.password : "••••••••••••"}</span><div className="flex gap-6"><button onClick={() => setShowPassword(!showPassword)} className="text-[#A4C3B2] hover:text-[#6B9080]"><Icon name={showPassword ? "eye-off" : "eye"} size={24} /></button><button onClick={() => {navigator.clipboard.writeText(selected.password); showToast("Parole nokopēta!");}} className="text-[#A4C3B2] hover:text-[#6B9080]"><Icon name="copy" size={24} /></button></div></div></div>
                                 </div>
                             </div>
-                        ) : <div className="mt-40 opacity-10 flex flex-col items-center"><Icon name="shield" size={80} /><span className="font-black uppercase tracking-widest mt-4">Vault Connected</span></div>}
+                        ) : <div className="mt-40 opacity-10 flex flex-col items-center animate-pulse text-center"><Icon name="shield" size={120} /><span className="font-black uppercase tracking-[0.5em] mt-8 text-xl text-[#6B9080]">Vault</span></div>}
                     </section>
 
-                    {/* MODAL: SETTINGS (Change Master Password) */}
-                    {isSettingsOpen && (
-                        <div className="fixed inset-0 z-50 modal-overlay flex items-center justify-center p-4">
-                            <div className="bg-white w-full max-w-md rounded-[40px] p-10 shadow-2xl border border-[#CCE3DE] animate-in">
-                                <div className="flex justify-between items-center mb-10">
-                                    <h3 className="font-black text-[#6B9080] uppercase tracking-widest">Paroles maiņa</h3>
-                                    <button onClick={() => setIsSettingsOpen(false)} className="text-[#A4C3B2] hover:text-[#6B9080]"><Icon name="x" size={24} /></button>
-                                </div>
-                                <form onSubmit={handlePasswordChange} className="space-y-6">
-                                    <div>
-                                        <label className="block text-[10px] font-black text-gray-400 mb-2 uppercase ml-1">Pašreizējā meistaparole</label>
-                                        <input type="password" required className="w-full border border-gray-200 bg-[#F6FFF8] rounded-[18px] px-5 py-4 outline-none focus:ring-2 focus:ring-[#6B9080]/20" value={passChange.old} onChange={e => setPassChange({...passChange, old: e.target.value})} />
-                                    </div>
-                                    <div className="h-px bg-gray-100 my-4"></div>
-                                    <div>
-                                        <label className="block text-[10px] font-black text-gray-400 mb-2 uppercase ml-1">Jaunā meistaparole</label>
-                                        <input type="password" required className="w-full border border-gray-200 bg-[#F6FFF8] rounded-[18px] px-5 py-4 outline-none focus:ring-2 focus:ring-[#6B9080]/20" value={passChange.new} onChange={e => setPassChange({...passChange, new: e.target.value})} />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-black text-gray-400 mb-2 uppercase ml-1">Apstiprini jauno paroli</label>
-                                        <input type="password" required className="w-full border border-gray-200 bg-[#F6FFF8] rounded-[18px] px-5 py-4 outline-none focus:ring-2 focus:ring-[#6B9080]/20" value={passChange.confirm} onChange={e => setPassChange({...passChange, confirm: e.target.value})} />
-                                    </div>
-                                    <button type="submit" className="w-full bg-[#6B9080] text-white font-black py-4 rounded-2xl shadow-lg mt-4 hover:brightness-105 transition-all uppercase tracking-widest text-xs">Pāršifrēt datus</button>
-                                </form>
-                                <p className="mt-6 text-[10px] text-gray-400 text-center leading-relaxed">Uzmanību: visi tavi dati tiks pāršifrēti ar jauno atslēgu un saglabāti Google Drive.</p>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* MODAL: CREATE */}
                     {isCreateOpen && (
                         <div className="fixed inset-0 z-50 modal-overlay flex items-center justify-center p-4">
-                            <div className="bg-white w-full max-w-lg rounded-[40px] p-10 shadow-2xl border border-[#CCE3DE] animate-in">
-                                <div className="flex justify-between items-center mb-10">
-                                    <div className="text-[11px] text-[#A4C3B2] font-black uppercase tracking-[0.2em] flex items-center gap-2">Seifs <Icon name="chevron-right" size={10} /> Jauns Ieraksts</div>
-                                    <div className="flex gap-2">
-                                        <button onClick={() => setIsCreateOpen(false)} className="px-6 py-2.5 rounded-xl bg-gray-100 font-bold text-gray-500 text-xs uppercase hover:bg-gray-200">Cancel</button>
-                                        <button onClick={handleSaveRecord} className="px-6 py-2.5 rounded-xl bg-[#FFD21F] font-black text-gray-800 text-xs uppercase shadow-md active:scale-95 transition-all">Save</button>
-                                    </div>
-                                </div>
+                            <div className="bg-white w-full max-w-lg rounded-[56px] p-12 shadow-2xl border border-white animate-pop text-center lg:text-left">
+                                <div className="flex justify-between items-center mb-10"><h3 className="text-2xl font-black text-[#6B9080] uppercase tracking-tighter">Jauns ieraksts</h3><div className="flex gap-4"><button onClick={() => { setIsCreateOpen(false); setForm(initialFormState); }} className="px-6 py-3 rounded-2xl bg-gray-100 font-bold text-gray-500 hover:bg-gray-200 transition-colors">Atcelt</button><button onClick={handleSave} className="px-8 py-3 rounded-2xl bg-[#FFD21F] font-black text-gray-800 shadow-md hover:brightness-105 active:scale-95 transition-all text-xs uppercase">Saglabāt</button></div></div>
                                 <div className="space-y-6">
-                                    <div><label className="block text-[10px] font-black text-gray-400 mb-2 ml-1 uppercase">Virsraksts</label><input className="w-full border-2 border-[#CCE3DE] bg-[#F6FFF8] rounded-[20px] px-5 py-4 outline-none focus:border-[#6B9080] font-bold" value={form.name} onChange={e => setForm({...form, name: e.target.value})} placeholder="piem. Gmail" /></div>
-                                    <div><label className="block text-[10px] font-black text-gray-400 mb-2 ml-1 uppercase">Lietotājvārds</label><input className="w-full border border-[#CCE3DE] bg-[#F6FFF8] rounded-[20px] px-5 py-4 outline-none" value={form.login} onChange={e => setForm({...form, login: e.target.value})} /></div>
-                                    <div><label className="block text-[10px] font-black text-gray-400 mb-2 ml-1 uppercase">Parole</label><div className="relative"><input className="w-full border border-[#CCE3DE] bg-[#F6FFF8] rounded-[20px] px-5 py-4 outline-none font-mono" value={form.password} onChange={e => setForm({...form, password: e.target.value})} /><div className="absolute right-5 top-1/2 -translate-y-1/2"><button type="button" onClick={() => setIsGenOpen(true)} className="text-[#A4C3B2] hover:text-[#6B9080]"><Icon name="dice-5" size={24} /></button></div></div></div>
+                                    <div><label className="text-[10px] font-black text-gray-400 uppercase mb-2 ml-4 block tracking-widest">Nosaukums</label><input className="w-full border-2 border-gray-100 bg-gray-50 rounded-3xl px-8 py-5 outline-none focus:border-[#6B9080] font-bold" value={form.name} onChange={e => setForm({...form, name: e.target.value})} placeholder="piem. Facebook" /></div>
+                                    <div><label className="text-[10px] font-black text-gray-400 uppercase mb-2 ml-4 block tracking-widest">Lietotājs</label><input className="w-full border-2 border-gray-100 bg-gray-50 rounded-3xl px-8 py-5 outline-none focus:border-[#6B9080]" value={form.login} onChange={e => setForm({...form, login: e.target.value})} /></div>
+                                    <div>
+                                        <label className="text-[10px] font-black text-gray-400 uppercase mb-2 ml-4 block tracking-widest">Parole</label>
+                                        <div className="relative">
+                                            <input type="text" className="w-full border-2 border-gray-100 bg-gray-50 rounded-3xl px-8 py-5 outline-none focus:border-[#6B9080] font-mono" value={form.password} onChange={e => setForm({...form, password: e.target.value})} />
+                                            <button type="button" onClick={() => setIsGenOpen(true)} className="absolute right-6 top-1/2 -translate-y-1/2 text-[#A4C3B2] hover:text-[#6B9080]"><Icon name="dice-5" size={28} /></button>
+                                        </div>
+                                        <div className="mt-3 px-4">
+                                            <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden flex gap-1">
+                                                {[1,2,3,4,5].map(step => (
+                                                    <div key={step} className={`h-full flex-1 transition-all duration-500 ${getStrength(form.password) >= step ? strengthColor(getStrength(form.password)) : 'bg-transparent'}`} />
+                                                ))}
+                                            </div>
+                                            <div className="flex justify-between mt-2">
+                                                <span className="text-[9px] font-black uppercase text-gray-400 tracking-widest">Stiprums</span>
+                                                <span className={`text-[9px] font-black uppercase tracking-widest ${getStrength(form.password) > 3 ? 'text-green-500' : 'text-gray-400'}`}>{strengthText(getStrength(form.password))}</span>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     )}
 
-                    {/* MODAL: GENERATOR */}
                     {isGenOpen && (
-                        <div className="fixed inset-0 z-[60] modal-overlay flex items-center justify-center p-4">
-                            <div className="bg-white w-full max-w-md rounded-[40px] shadow-2xl border border-[#CCE3DE] p-10 animate-in">
-                                <div className="flex justify-between items-center mb-8">
-                                    <h3 className="font-black text-[#6B9080] uppercase tracking-widest">Ģenerators</h3>
-                                    <button onClick={() => setIsGenOpen(false)} className="text-[#A4C3B2] hover:text-[#6B9080] p-1"><Icon name="x" size={24} /></button>
+                        <div className="fixed inset-0 z-[100] modal-overlay flex items-center justify-center p-4">
+                            <div className="bg-white w-full max-w-md rounded-[56px] p-12 shadow-[0_30px_60px_-12px_rgba(0,0,0,0.5)] border border-white animate-pop text-center">
+                                <div className="flex justify-between items-center mb-10"><h3 className="text-xl font-black text-[#6B9080] uppercase tracking-widest">Ģenerators</h3><button onClick={() => setIsGenOpen(false)} className="text-gray-300 hover:text-gray-800"><Icon name="x" size={28} /></button></div>
+                                <div className="bg-[#F6FFF8] rounded-[32px] p-8 border-2 border-[#CCE3DE] mb-10 relative overflow-hidden">
+                                    {/* Atjaunināts: whitespace-nowrap un overflow-x-auto, lai parole paliktu vienā rindā */}
+                                    <div className="font-mono text-xl tracking-widest whitespace-nowrap overflow-x-auto password-scroll mb-8 pr-10 leading-relaxed font-bold text-[#1A202C]">
+                                        {tempPass}
+                                    </div>
+                                    <div className="flex gap-6 text-[#A4C3B2] border-t border-[#CCE3DE] pt-6 items-center">
+                                        <button onClick={generateAction} className="hover:text-[#6B9080] transition-colors"><Icon name="refresh-cw" size={24} /></button>
+                                        <div className="ml-auto flex items-center gap-2 text-green-600 text-[10px] font-black uppercase tracking-widest"><Icon name="check-circle" size={16} /> {strengthText(getStrength(tempPass))}</div>
+                                    </div>
                                 </div>
-                                <div className="bg-[#F6FFF8] rounded-[24px] p-6 border border-[#CCE3DE] mb-8 relative group">
-                                    <div className="font-mono text-lg tracking-widest break-all mb-6 pr-10 text-gray-800 leading-relaxed">{tempPass}</div>
-                                    <div className="flex gap-5 text-[#A4C3B2] border-t border-[#CCE3DE] pt-4"><button onClick={generateAction} className="hover:text-[#6B9080] transition-colors"><Icon name="refresh-cw" size={20} /></button></div>
-                                    <div className="absolute top-6 right-6 text-green-600 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest"><Icon name="check-circle" size={14} className="fill-current" /> Strong</div>
-                                </div>
-                                <div className="space-y-8">
-                                    <div><div className="text-[10px] font-black text-[#A4C3B2] uppercase tracking-widest mb-4">Garums: {genSettings.length}</div><input type="range" min="10" max="24" step="1" className="w-full" value={genSettings.length} onChange={(e) => setGenSettings({...genSettings, length: parseInt(e.target.value)})} /></div>
+                                <div className="space-y-8 text-left">
+                                    <div><div className="flex justify-between text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4"><span>Garums</span> <span>{genSettings.length} rakstzīmes</span></div><input type="range" min="8" max="20" step="1" value={genSettings.length} onChange={(e) => setGenSettings({...genSettings, length: parseInt(e.target.value)})} /></div>
                                     <div className="grid grid-cols-2 gap-4">
-                                        {['lowercase', 'uppercase', 'numbers', 'symbols'].map(o => (
-                                            <label key={o} className="flex items-center gap-3 cursor-pointer group">
-                                                <input type="checkbox" className="w-5 h-5 rounded-lg border-[#CCE3DE] accent-[#6B9080]" checked={genSettings[o]} onChange={() => setGenSettings({...genSettings, [o]: !genSettings[o]})} />
-                                                <span className="text-[10px] font-bold uppercase tracking-widest text-[#A4C3B2] group-hover:text-[#6B9080] transition-colors">{o}</span>
-                                            </label>
+                                        {[
+                                            { id: 'lowercase', label: 'Mazie burti' },
+                                            { id: 'uppercase', label: 'Lielie burti' },
+                                            { id: 'numbers', label: 'Cipari' },
+                                            { id: 'symbols', label: 'Simboli' }
+                                        ].map(o => (
+                                            <label key={o.id} className="flex items-center gap-4 cursor-pointer"><input type="checkbox" className="w-5 h-5 rounded-lg accent-[#6B9080]" checked={genSettings[o.id]} onChange={() => setGenSettings({...genSettings, [o.id]: !genSettings[o.id]})} /><span className="text-[11px] font-bold uppercase text-gray-400">{o.label}</span></label>
                                         ))}
                                     </div>
                                 </div>
                                 <div className="flex gap-4 mt-12">
-                                    <button onClick={() => setIsGenOpen(false)} className="flex-1 py-4 rounded-[20px] bg-gray-100 font-black text-gray-500 text-xs uppercase tracking-widest">Atcelt</button>
-                                    <button onClick={() => { setForm({...form, password: tempPass}); setIsGenOpen(false); }} className="flex-1 py-4 rounded-[20px] bg-[#6B9080] font-black text-white text-xs uppercase shadow-lg hover:brightness-110 active:scale-95 transition-all">Lietot</button>
+                                    <button onClick={() => setIsGenOpen(false)} className="flex-1 py-5 rounded-3xl bg-gray-100 font-bold text-gray-500 uppercase text-xs">Atcelt</button>
+                                    <button onClick={() => { setForm({...form, password: tempPass}); setIsGenOpen(false); showToast("Parole pievienota"); }} className="flex-1 py-5 rounded-3xl sidebar-gradient font-bold text-white uppercase shadow-lg hover:brightness-110 active:scale-95 transition-all text-xs tracking-widest">Lietot paroli</button>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {isSettingsOpen && (
+                        <div className="fixed inset-0 z-50 modal-overlay flex items-center justify-center p-4">
+                            <div className="bg-white w-full max-w-md rounded-[40px] p-12 shadow-2xl border border-white animate-pop text-center">
+                                <div className="flex justify-between items-center mb-12"><h3 className="text-2xl font-black text-[#6B9080] uppercase tracking-tighter">Drošība</h3><button onClick={() => setIsSettingsOpen(false)} className="text-gray-300 hover:text-gray-800"><Icon name="x" size={32} /></button></div>
+                                <form onSubmit={handlePasswordChange} className="space-y-8 text-left">
+                                    <div><label className="text-[10px] font-black text-gray-400 uppercase mb-2 ml-2 block">Current master-password</label><input type="password" required className="w-full border-2 border-gray-100 bg-gray-50 rounded-3xl px-6 py-4 outline-none focus:border-[#6B9080]" value={passChange.old} onChange={e => setPassChange({...passChange, old: e.target.value})} /></div>
+                                    <div className="h-px bg-gray-100 mx-4" />
+                                    <div><label className="text-[10px] font-black text-gray-400 uppercase mb-2 ml-2 block">New master-password</label><input type="password" required className="w-full border-2 border-gray-100 bg-gray-50 rounded-3xl px-6 py-4 outline-none focus:border-[#6B9080]" value={passChange.new} onChange={e => setPassChange({...passChange, new: e.target.value})} /></div>
+                                    <div><label className="text-[10px] font-black text-gray-400 uppercase mb-2 ml-2 block">Confirm your new master-password</label><input type="password" required className="w-full border-2 border-gray-100 bg-gray-50 rounded-3xl px-6 py-4 outline-none focus:border-[#6B9080]" value={passChange.confirm} onChange={e => setPassChange({...passChange, confirm: e.target.value})} /></div>
+                                    <button type="submit" className="w-full sidebar-gradient text-white font-bold py-5 rounded-3xl shadow-xl hover:brightness-110 active:scale-95 transition-all uppercase tracking-widest text-xs">Pāršifrēt seifu</button>
+                                </form>
                             </div>
                         </div>
                     )}
